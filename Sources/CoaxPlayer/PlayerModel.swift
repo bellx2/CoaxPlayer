@@ -36,7 +36,10 @@ struct Config {
 @MainActor
 final class PlayerModel: ObservableObject {
     @Published private(set) var channels: [Channel] = [] {
-        didSet { loadLogos() }
+        didSet {
+            loadLogos()
+            refreshNetGuide()
+        }
     }
     /// 再生中のチャンネル（"1 ＮＨＫ総合１・東京"）かファイル名
     @Published private(set) var playing: String?
@@ -54,6 +57,16 @@ final class PlayerModel: ObservableObject {
     }
     /// 視聴中に集めた番組表（`--schedule`）
     let guide = ProgramGuide()
+    /// 番組表をネット（J:COM の番組表）からも取るか。選んでいなければ取る
+    @Published var netGuideEnabled = UserDefaults.standard.object(forKey: "netGuide") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(netGuideEnabled, forKey: "netGuide")
+            refreshNetGuide()
+        }
+    }
+    /// ネットの番組表を取った結果。設定画面に出す
+    @Published private(set) var netGuideStatus = ""
+    private var netGuideTask: Task<Void, Never>?
     /// 視聴中に、映像の下半分に番組表を出す
     @Published var showsGuide = false
     /// 最後に見たチャンネル（物理チャンネル）。起動したらこの局から見る
@@ -188,12 +201,42 @@ final class PlayerModel: ObservableObject {
         channels = (try? ScanFile.load(config.scanPath)) ?? []
         // init の中では didSet が呼ばれないので、ここで読む
         loadLogos()
+        refreshNetGuide()
         if channels.isEmpty {
             status = "チャンネル一覧がありません。設定（⌘,）でスキャンしてください"
         }
         if config.debug { startDebugLog() }
         Trace.enabled = config.debug
         if decoderPath != nil && !usesPix { startPCSC() }
+    }
+
+    /// ネットの番組表を取り、6 時間ごとに取り直す（失敗したら 10 分後）。切ったときは、ネットの番組を消す
+    func refreshNetGuide() {
+        netGuideTask?.cancel()
+        guard netGuideEnabled else {
+            guide.setNet([:])
+            netGuideStatus = ""
+            return
+        }
+        let channels = channels
+        netGuideTask = Task { [weak self] in
+            while !Task.isCancelled {
+                self?.netGuideStatus = "取得中…"
+                var wait: UInt64 = 6 * 3600
+                do {
+                    let events = try await NetGuide.fetch(channels)
+                    guard !Task.isCancelled else { return }
+                    self?.guide.setNet(events)
+                    let count = events.values.filter { !$0.isEmpty }.count
+                    self?.netGuideStatus = "\(GuidePage.time(Date())) に \(count) 局分を取得（\(NetGuide.days) 日分）"
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self?.netGuideStatus = "取得できませんでした: \(error.localizedDescription)"
+                    wait = 600
+                }
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+            }
+        }
     }
 
     /// 起動引数でファイルかチャンネルが渡されていれば再生を始める

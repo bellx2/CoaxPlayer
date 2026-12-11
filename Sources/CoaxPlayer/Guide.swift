@@ -54,6 +54,8 @@ final class ProgramGuide: ObservableObject {
     @Published private(set) var events: [String: [GuideEvent]] = [:]
     /// 物理チャンネル → セクションのキー → セクション
     private var sections: [String: [String: GuideSection]] = [:]
+    /// ネットから取った番組（物理チャンネルごと）。保存はせず、起動のたびに取り直す
+    private var netEvents: [String: [GuideEvent]] = [:]
     private var dirty = false
     private let url: URL
 
@@ -77,6 +79,13 @@ final class ProgramGuide: ObservableObject {
         sections[channel, default: [:]][section.key] = section
         dirty = true
         scheduleRebuild(channel)
+    }
+
+    /// ネットから取った番組を置き換える。空にすると、放送から集めた番組だけに戻る
+    func setNet(_ events: [String: [GuideEvent]]) {
+        let channels = Set(netEvents.keys).union(events.keys)
+        netEvents = events
+        for channel in channels { rebuild(channel) }
     }
 
     /// 書き換えがあればファイルに残す
@@ -104,7 +113,8 @@ final class ProgramGuide: ObservableObject {
         }
     }
 
-    /// セクションから番組の一覧を作る。基本情報と拡張情報を番組 ID でまとめる
+    /// セクションから番組の一覧を作る。基本情報と拡張情報を番組 ID でまとめる。
+    /// ネットの番組は、放送から届いた番組と同じ番組 ID のものや、時間が重なるものを除いて足す（放送の方が新しく詳しい）
     private func rebuild(_ channel: String) {
         var basics: [String: (Int, GuideSection.Event)] = [:]
         var details: [String: [GuideSection.Item]] = [:]
@@ -118,14 +128,19 @@ final class ProgramGuide: ObservableObject {
                 }
             }
         }
-        events[channel] = basics.compactMap { id, pair in
+        let own: [GuideEvent] = basics.compactMap { id, pair in
             let (service, event) = pair
             guard let start = event.start.flatMap(Self.parse) else { return nil }
             return GuideEvent(service: service, eventID: event.id, start: start, duration: event.duration,
                               title: event.title ?? "", text: event.text ?? "",
                               items: details[id] ?? event.items ?? [])
         }
-        .sorted { ($0.start, $0.service) < ($1.start, $1.service) }
+        let ids = Set(own.map(\.id))
+        let net = (netEvents[channel] ?? []).filter { net in
+            !ids.contains(net.id)
+                && !own.contains { $0.service == net.service && $0.start < net.end && net.start < $0.end }
+        }
+        events[channel] = (own + net).sorted { ($0.start, $0.service) < ($1.start, $1.service) }
     }
 
     /// 番組がすべて終わって 1 日たったセクションを捨てる。ファイルが大きくなり続けないように
@@ -141,7 +156,7 @@ final class ProgramGuide: ObservableObject {
         }
     }
 
-    static let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+    nonisolated static let tokyo = TimeZone(identifier: "Asia/Tokyo")!
 
     private static let formatter: DateFormatter = {
         let f = DateFormatter()
