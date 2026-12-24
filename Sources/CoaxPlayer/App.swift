@@ -654,6 +654,19 @@ struct SettingsView: View {
             }
             .tabItem { Label("表示", systemImage: "textformat") }
             page {
+                Section("番組表") {
+                    Toggle("インターネットからも番組表を取る", isOn: $model.netGuideEnabled)
+                    if !model.netGuideStatus.isEmpty {
+                        Text(model.netGuideStatus)
+                            .foregroundStyle(.secondary)
+                    }
+                    Text("J:COM の番組表（tvguide.myjcom.jp）から、一覧の局の \(NetGuide.days) 日分を取る。まだ見ていない局の番組表も出る。放送から届いた番組があれば、そちらを使う。局の番号（サービス ID とネットワーク ID）を J:COM に送る。J:COM が公開している API ではないので、予告なく使えなくなることがある")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .tabItem { Label("番組表", systemImage: "calendar") }
+            page {
                 Section("録画の変換") {
                     TextField("ffmpeg の引数", text: $model.convertArguments, prompt: Text("空なら TS のまま"), axis: .vertical)
                         .font(.system(.caption, design: .monospaced))

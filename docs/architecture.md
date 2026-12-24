@@ -4,7 +4,7 @@
 
 - `Sources/CMpv` — libmpv の system library target（`module.modulemap`。ヘッダーとライブラリの場所は `Package.swift` で `.deps/prefix` を指定）
 - `Sources/CAribCaption` — libaribcaption の system library target
-- `Sources/CoaxPlayer/App.swift` — SwiftUI の画面と AppDelegate（終了時の後始末）。視聴画面だけの 1 ページ（上にデバイスの状態とボタン、映像とその下のチャンネルと番組の行、下に受信状態の 1 行。番組表は映像に重ねる）。設定画面（チューナー・スキャン・表示・録画の 4 つのタブ）
+- `Sources/CoaxPlayer/App.swift` — SwiftUI の画面と AppDelegate（終了時の後始末）。視聴画面だけの 1 ページ（上にデバイスの状態とボタン、映像とその下のチャンネルと番組の行、下に受信状態の 1 行。番組表は映像に重ねる）。設定画面（チューナー・スキャン・表示・番組表・録画の 5 つのタブ）
 - `Sources/CoaxPlayer/PlayerModel.swift` — 起動引数、選局・停止、録画、スキャン、受信状態の保持
 - `Sources/CoaxPlayer/MPVPlayer.swift` — libmpv の初期化、ソフトウェアレンダラでの描画、トラックの選択、イベント処理
 - `Sources/CoaxPlayer/Enhancer.swift` — 高精細化（ノイズ除去と超解像、macOS 26 以降）
@@ -15,7 +15,8 @@
 - `Sources/CoaxPlayer/LogoExtractor.swift` — TS の CDT から局ロゴの PNG を取り出し、パレットを足す
 - `Sources/CoaxPlayer/CaptionRenderer.swift` — 字幕を libaribcaption で解読し、映像の表示領域の実ピクセル数で描く
 - `Sources/CoaxPlayer/Updater.swift` — GitHub の最新の Release（API の `releases/latest`）で新しい版を確かめ、Homebrew で入れていれば brew で更新して起動し直す
-- `Sources/CoaxPlayer/Guide.swift` — 視聴中に集めた番組表（`--schedule` の行）の保持と保存
+- `Sources/CoaxPlayer/Guide.swift` — 視聴中に集めた番組表（`--schedule` の行）の保持と保存。ネットから取った番組との合わせ
+- `Sources/CoaxPlayer/NetGuide.swift` — J:COM の番組表からの番組表の取得
 - `Sources/CoaxPlayer/GuideView.swift` — 番組表（視聴画面の下半分に重ねる）
 - `Sources/CoaxPlayer/Channels.swift` — `scan.json` から受信できたチャンネルを読む（リモコンの番号、局ロゴの在りかも）。スキャンで選べる範囲
 - `scripts/build-deps.sh` — libmpv と依存ライブラリのビルド
@@ -47,6 +48,14 @@
 3. 一つの局に複数のサービスがあるときは、最初のサービス（局名を取るもの、`serviceID`）の番組だけを出す
 4. セクションのまま `~/Library/Application Support/CoaxPlayer/guide.json` に保存する。書くのは、変わったものがあるときの停止（チャンネル切替）と終了のとき。番組がすべて終わって 1 日たったセクションは捨てる
 5. 開始時刻は時差の付かない日本時間の文字列なので、Asia/Tokyo として読む
+
+設定でオンにすると、J:COM の番組表（tvguide.myjcom.jp）のページが使う API からも取る（`NetGuide.swift`）。
+
+1. 局は `2_<サービス ID>_<元のネットワーク ID>` で指し、地域によらない。`scan.json` の最初のサービスの `service_id` と `original_network_id` から作る
+2. `https://tvguide.myjcom.jp/api/getEpgInfo/?channels=<局>_<YYYYMMDD>,...` で、1 日ずつ全局をまとめて取る（9 回）。9 日先まで載っている。番組 ID（`eventId`）は EIT と同じ
+3. 日の境目の番組は前後の日の両方に入るので、番組 ID でまとめる
+4. 放送から集めた番組と、サービスと番組 ID が同じもの、時間が重なるものは捨て、残りを足す。放送の方が新しく、拡張情報もある
+5. 保存はせず、起動・スキャンのし直し・オンにしたときに取り、その後は 6 時間ごとに取り直す（失敗したら 10 分後）
 
 番組表（`GuideView.swift`）は、視聴画面の映像の下半分に半透明で重ねる。横に局（一覧と同じ並び）、縦に 1 分 3 ポイントで 1 日（5 時から翌 5 時）を並べる。縦横を 1 つのスクロールにし、局名の行は上に留める（横には表と一緒に動く）。
 

@@ -11,6 +11,8 @@ struct Channel: Identifiable {
     var logoSource: (downloadDataID: Int, logoID: Int)? = nil
     /// 最初の番組（局名を取るサービス）の番組番号。3 桁番号に使う
     var serviceID: Int? = nil
+    /// 元のネットワーク ID。ネットの番組表で局を指すのに使う
+    var networkID: Int? = nil
 
     /// 画面に出す番号。リモコンの番号が無ければ物理チャンネル
     var number: String { remoteKey.map(String.init) ?? "\(channel)ch" }
@@ -72,7 +74,8 @@ enum ScanFile {
                 ? (downloadDataID: logoInfo?["download_data_id"] as? Int ?? 0, logoID: logoInfo?["logo_id"] as? Int ?? 0)
                 : nil
             return Channel(channel: channel, name: name, remoteKey: remoteKey, logoSource: logoSource,
-                           serviceID: services?.first?["service_id"] as? Int)
+                           serviceID: services?.first?["service_id"] as? Int,
+                           networkID: transport?["original_network_id"] as? Int)
         }
         // リモコンの番号の順に並べる。番号の無いものは、スキャンした順のまま後ろへ
         return channels.enumerated().sorted {
