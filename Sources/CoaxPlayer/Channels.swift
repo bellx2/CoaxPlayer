@@ -13,6 +13,8 @@ struct Channel: Identifiable {
     var serviceID: Int? = nil
     /// 元のネットワーク ID。ネットの番組表で局を指すのに使う
     var networkID: Int? = nil
+    /// スキャンで受けた TS のビットレート。ワンセグの階層だけなら約 0.4、フルセグも受かれば約 17
+    var bitrateMbps: Double? = nil
 
     /// 画面に出す番号。リモコンの番号が無ければ物理チャンネル
     var number: String { remoteKey.map(String.init) ?? "\(channel)ch" }
@@ -75,11 +77,15 @@ enum ScanFile {
                 : nil
             return Channel(channel: channel, name: name, remoteKey: remoteKey, logoSource: logoSource,
                            serviceID: services?.first?["service_id"] as? Int,
-                           networkID: transport?["original_network_id"] as? Int)
+                           networkID: transport?["original_network_id"] as? Int,
+                           bitrateMbps: analysis?["bitrate_mbps"] as? Double)
         }
-        // リモコンの番号の順に並べる。番号の無いものは、スキャンした順のまま後ろへ
-        return channels.enumerated().sorted {
-            ($0.element.remoteKey ?? Int.max, $0.offset) < ($1.element.remoteKey ?? Int.max, $1.offset)
-        }.map(\.element)
+        // リモコンの番号の順に並べる。番号の無いものは、スキャンした順のまま後ろへ。
+        // 番号が同じ局は、ビットレートの大きい（フルセグも受かっている）局を先にする
+        func key(_ item: (offset: Int, element: Channel)) -> (Int, Double, Int) {
+            guard let remoteKey = item.element.remoteKey else { return (Int.max, 0, item.offset) }
+            return (remoteKey, -(item.element.bitrateMbps ?? 0), item.offset)
+        }
+        return channels.enumerated().sorted { key($0) < key($1) }.map(\.element)
     }
 }
