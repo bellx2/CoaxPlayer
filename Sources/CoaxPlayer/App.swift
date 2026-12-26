@@ -419,7 +419,11 @@ struct VideoArea: View {
                         } else {
                             Text(playing).font(.system(size: 22, weight: .semibold))
                         }
+                        // 番組名を押すと番組表を開く。開いている間は番組表が重なるので、ここは押せない
                         Text(model.nowProgram ?? "").font(.system(size: 19)).lineLimit(1).truncationMode(.tail)
+                            .contentShape(Rectangle())
+                            .onTapGesture { model.showsGuide = true }
+                            .help("番組表を開く（G）")
                     }
                     .padding(.horizontal, 8)
                     .frame(width: video.width, height: Self.infoHeight, alignment: .leading)

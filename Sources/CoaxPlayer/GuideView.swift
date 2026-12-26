@@ -29,6 +29,9 @@ struct GuidePage: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
+            // 上の帯の空いたところを押すと閉じる。日を移るボタンはそちらが先に受ける
+            .contentShape(Rectangle())
+            .onTapGesture { model.showsGuide = false }
             .background(Color.panel.opacity(Self.opacity))
             if guide.events.values.allSatisfy(\.isEmpty) {
                 Text("番組表はまだありません。チャンネルを見ている間に、その局の番組表を集めます（1 分ほどで 8 日分）")
